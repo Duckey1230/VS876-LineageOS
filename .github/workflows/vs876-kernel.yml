@@ -46,10 +46,11 @@ jobs:
               export ARCH=arm CROSS_COMPILE=/project/work/gcc/bin/arm-linux-androideabi-
               export KBUILD_BUILD_USER=androidbuild KBUILD_BUILD_HOST=vs876-ci
               make O=/project/work/kernel-out vs876_lineage_defconfig
-              make O=/project/work/kernel-out olddefconfig
+              make O=/project/work/kernel-out oldnoconfig
               grep -x CONFIG_MACH_MSM8926_X5_VZW=y /project/work/kernel-out/.config
-              make O=/project/work/kernel-out -j4 zImage scripts
-              /project/work/kernel-out/scripts/dtc/dtc -I dts -O dtb -p 2048 -o /project/work/kernel-out/vs876.dtb arch/arm/boot/dts/msm8226-x5_vzw/msm8226-x5.dts
+              make O=/project/work/kernel-out -j4 msm8226-x5-vs876.dtb
+              cp /project/work/kernel-out/arch/arm/boot/msm8226-x5-vs876.dtb /project/work/kernel-out/vs876.dtb
+              make O=/project/work/kernel-out -j4 zImage
             ' 2>&1 | tee work/kernel-build.log
       - name: Archive compile diagnostics
         if: always()
