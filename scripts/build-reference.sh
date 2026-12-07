@@ -26,6 +26,23 @@ cp "$ROOT/manifests/lg_volt.xml" .repo/local_manifests/lg_volt.xml
 python3 tools/repo sync -c -j4 --no-tags --no-clone-bundle --optimized-fetch --fail-fast
 df -h .
 python3 tools/repo manifest -r -o "$ROOT/work-reference-manifest.xml"
+# Remove the obsolete Volt resource override only when the base no longer defines it.
+python3 - <<'PY'
+from pathlib import Path
+import re
+overlay = Path("device/lge/x5/overlay/frameworks/base/core/res/res/values/config.xml")
+base = Path("frameworks/base/core/res/res/values")
+name = "config_wifi_ipreachability_monitor"
+if not any(re.search(r'name\s*=\s*["\x27]' + name + r'["\x27]', p.read_text()) for p in base.glob("*.xml")):
+    original = overlay.read_text()
+    updated, count = re.subn(r'(?m)^[ \t]*<bool name="config_wifi_ipreachability_monitor">false</bool>[ \t]*\n?', "", original)
+    if count:
+        overlay.write_text(updated)
+        print("Removed obsolete Volt Wi-Fi resource override")
+    elif name in original:
+        raise SystemExit("Unexpected obsolete Wi-Fi resource syntax; inspect overlay")
+PY
+
 source build/envsetup.sh
 export USE_CCACHE=0
 export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
