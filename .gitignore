@@ -1,0 +1,12 @@
+*.img
+*.kdz
+*.tot
+*.bin
+*.zip
+*.log
+.env
+.repo/
+out/
+stock/
+backups/
+work/
