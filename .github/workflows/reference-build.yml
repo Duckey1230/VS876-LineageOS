@@ -1,0 +1,60 @@
+name: Experimental Volt reference build (NOT VS876)
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Existing adequately sized Linux x64 runner label (may incur charges)'
+        required: true
+        type: string
+      acknowledge:
+        description: 'I understand this is a reference build, not a flashable VS876 ROM'
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: ${{ inputs.acknowledge }}
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          command -v docker
+          free -h
+          df -h .
+          available=$(df -Pk . | awk 'NR==2 {print $4}')
+          if (( available < 205 * 1024 * 1024 )); then
+            echo "Insufficient workspace storage; need at least 205 GiB free."
+            exit 2
+          fi
+      - name: Verify source refs
+        run: python3 scripts/audit.py
+      - name: Create legacy build environment
+        run: docker build -t vs876-reference-local .
+      - name: Compile reference
+        shell: bash
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/project/work/home -e BUILD_JOBS=4 \
+            -v "$PWD:/project" -w /project vs876-reference-local \
+            bash -c 'mkdir -p "$HOME"; bash scripts/build-reference.sh'
+      - name: Archive reference outputs for analysis only
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOLT-REFERENCE-NOT-FOR-VS876
+          path: |
+            work-reference-manifest.xml
+            work/android/out/target/product/x5/boot.img
+            work/android/out/target/product/x5/recovery.img
+            work/android/out/target/product/x5/system.img
+            work/android/out/target/product/x5/lineage-*.zip
+          if-no-files-found: error
+          retention-days: 3
