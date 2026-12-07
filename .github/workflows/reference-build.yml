@@ -38,7 +38,7 @@ jobs:
       - name: Verify source refs
         run: python3 scripts/audit.py
       - name: Create legacy build environment
-        run: docker build -t vs876-reference-local .
+        run: docker build --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -t vs876-reference-local .
       - name: Compile reference
         shell: bash
         run: |

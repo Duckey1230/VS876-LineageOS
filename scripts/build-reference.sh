@@ -47,5 +47,21 @@ source build/envsetup.sh
 export USE_CCACHE=0
 export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
 lunch lineage_x5-userdebug
+# Fail early if the loopback Jack server cannot communicate, rather than wasting a full compile.
+jack_admin=prebuilts/sdk/tools/jack-admin
+jack_diagnostics() {
+    echo "Jack preflight failed. Capturing local server diagnostics." >&2
+    if [ -d "$HOME/.jack-server" ]; then
+        find "$HOME/.jack-server" -type f -name '*.log' -print -exec tail -n 100 {} \; || true
+    fi
+}
+if [ ! -f "$HOME/.jack-server/launcher.jar" ]; then
+    "$jack_admin" install-server prebuilts/sdk/tools/jack-launcher.jar prebuilts/sdk/tools/jack-server-4.8.ALPHA.jar || { jack_diagnostics; exit 1; }
+fi
+export JACK_SERVER_VM_ARGUMENTS="$ANDROID_JACK_VM_ARGS"
+"$jack_admin" start-server || { jack_diagnostics; exit 1; }
+"$jack_admin" list server || { jack_diagnostics; exit 1; }
+"$jack_admin" update jack prebuilts/sdk/tools/jacks/jack-4.7.BETA.jar 4.7.BETA || { jack_diagnostics; exit 1; }
+echo "Jack preflight passed."
 make -j"${BUILD_JOBS:-4}" bacon
 echo "LG Volt reference build only. DO NOT FLASH ON VS876."
