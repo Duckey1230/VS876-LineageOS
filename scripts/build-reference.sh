@@ -5,8 +5,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${ANDROID_WORKSPACE:-$ROOT/work/android}"
 mkdir -p "$WORK"
 free_kib="$(df -Pk "$WORK" | awk 'NR==2 {print $4}')"
-if (( free_kib < 200 * 1024 * 1024 )); then
-  echo "Need 200 GiB free for reference build; found $((free_kib / 1024 / 1024)) GiB." >&2
+min_free_gib="${MIN_FREE_GIB:-200}"
+if (( free_kib < min_free_gib * 1024 * 1024 )); then
+  echo "Need ${min_free_gib} GiB free for this build attempt; found $((free_kib / 1024 / 1024)) GiB." >&2
   exit 2
 fi
 for cmd in git curl python3 python java javac make; do
@@ -22,9 +23,11 @@ git config --global user.email "build@localhost"
 python3 tools/repo init -u https://github.com/LineageOS/android.git -b cm-14.1 --no-clone-bundle --depth=1
 mkdir -p .repo/local_manifests
 cp "$ROOT/manifests/lg_volt.xml" .repo/local_manifests/lg_volt.xml
-python3 tools/repo sync -c -j4 --no-clone-bundle --fail-fast
+python3 tools/repo sync -c -j4 --no-tags --no-clone-bundle --optimized-fetch --fail-fast
+df -h .
 python3 tools/repo manifest -r -o "$ROOT/work-reference-manifest.xml"
 source build/envsetup.sh
+export USE_CCACHE=0
 export ANDROID_JACK_VM_ARGS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4G"
 lunch lineage_x5-userdebug
 make -j"${BUILD_JOBS:-4}" bacon
