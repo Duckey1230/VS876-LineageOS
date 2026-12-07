@@ -1,0 +1,22 @@
+name: LineageOS 14.1 source audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect runner capacity
+        run: |
+          df -h
+          free -h
+          nproc
+      - name: Check required source refs
+        run: python3 scripts/audit.py
+      - name: Validate reference build script
+        run: bash -n scripts/build-reference.sh
