@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Generate an experimental Verizon kernel config using the two pinned source trees."""
+from pathlib import Path
+import argparse
+import re
+import shutil
+
+p = argparse.ArgumentParser()
+p.add_argument("lineage", type=Path)
+p.add_argument("stock", type=Path)
+args = p.parse_args()
+lg, stock = args.lineage, args.stock
+config = lg / "arch/arm/configs/x5_cyanogenmod_defconfig"
+source = config.read_text()
+# Explicit board/hardware choices from LG's x5_vzw_defconfig; preserve Android features.
+enabled = [
+    "MACH_MSM8926_X5_VZW", "LGE_PM_BATTERY_CAPACITY_2440mAh",
+    "LGE_PM_VZW_CHARGING_TEMP_SCENARIO", "LGE_PM_VZW_FAST_CHG",
+    "HI543", "HI707", "BU52033NVX_CARKIT",
+]
+disabled = [
+    "MACH_MSM8926_X5_SPR", "LGE_PM_BATTERY_CAPACITY_3000mAh",
+    "LGE_PM_CHARGING_EXTERNAL_OVP", "IMX111", "IMX119", "IMX219",
+    "LGE_NFC_PN544_C3", "LGE_NFC_MULTICORE_FASTBOOT", "LGE_NFC_PRESTANDBY",
+]
+# NFC driver naming differs between trees. Select the actual available Verizon family option.
+nfc_kconfig = (lg / "drivers/nfc/Kconfig").read_text()
+if re.search(r"(?m)^config LGE_NFC_PN547$", nfc_kconfig):
+    enabled.append("LGE_NFC_PN547")
+elif re.search(r"(?m)^config LGE_NFC_PN547_C2$", nfc_kconfig):
+    enabled.append("LGE_NFC_PN547_C2")
+else:
+    raise SystemExit("Cannot identify PN547 driver option")
+for key in enabled + disabled:
+    source = re.sub(r"(?m)^(?:CONFIG_" + re.escape(key) + r"=.*|# CONFIG_" + re.escape(key) + r" is not set)\n?", "", source)
+    source += ("CONFIG_" + key + "=y\n") if key in enabled else ("# CONFIG_" + key + " is not set\n")
+# Copy Verizon-specific DTS only. Do not overwrite shared Lineage common DTS or drivers.
+relative = Path("arch/arm/boot/dts/msm8226-x5_vzw")
+shutil.copytree(stock / relative, lg / relative, dirs_exist_ok=True)
+# Make the default DTB refer to the new directory through an unambiguous top-level DTS.
+dts = lg / "arch/arm/boot/dts/msm8226-x5-vs876.dts"
+dts.write_text('/include/ "msm8226-x5_vzw/msm8226-x5.dts"\n')
+source = re.sub(r'(?m)^CONFIG_BUILD_ARM_APPENDED_DTB_IMAGE_NAMES=.*$', 'CONFIG_BUILD_ARM_APPENDED_DTB_IMAGE_NAMES="msm8226-x5-vs876"', source)
+(lg / "arch/arm/configs/vs876_lineage_defconfig").write_text(source)
+print("Generated experimental vs876_lineage_defconfig and Verizon DTS. Compile-only, not flashable.")

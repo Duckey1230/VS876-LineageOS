@@ -1,0 +1,69 @@
+{
+  "status": "compile-only; not boot tested",
+  "stock_boot": {
+    "sha256": "a26d6a0228ce103fa2cef6712d4136da8ece9dfe9888c7c51caf5b1a4f27b8ff",
+    "page_size": 2048,
+    "kernel_address": "0x00008000",
+    "ramdisk_address": "0x01000000",
+    "tags_address": "0x01e00000",
+    "dt_size": 190464,
+    "dt_model": "Qualcomm MSM 8926 x5vzw",
+    "compatible": [
+      "qcom,msm8926-x5vzw",
+      "qcom,msm8926",
+      "qcom,mtp"
+    ],
+    "qcdt_version": 2,
+    "board_ids": [
+      [
+        200,
+        131,
+        0,
+        0
+      ],
+      [
+        200,
+        131,
+        0,
+        65537
+      ],
+      [
+        224,
+        131,
+        0,
+        0
+      ],
+      [
+        224,
+        131,
+        0,
+        65537
+      ]
+    ]
+  },
+  "reference_kernel": {
+    "repo": "ShapeShifter499/android_kernel_lge_msm8226",
+    "revision": "d9741db92e2d20018731033fccb54354e093b72e",
+    "config": "x5_cyanogenmod_defconfig"
+  },
+  "stock_source_mirror": {
+    "repo": "elisam98/android_kernel_lge_x5",
+    "revision": "cda99fa90e3587c8e94ebb7c2fddf7ed102704e9",
+    "config": "x5_vzw_defconfig",
+    "dts": "arch/arm/boot/dts/msm8226-x5_vzw"
+  },
+  "partition_mounts": {
+    "system": "system",
+    "data": "userdata",
+    "cache": "cache",
+    "persist": "persist",
+    "persist-lg": "drm",
+    "sns": "sns",
+    "eri": "eri"
+  },
+  "notes": [
+    "Stock source mirror is not verified to match VS87612A exactly.",
+    "Port must retain Android 7 kernel features while changing board selection and hardware settings.",
+    "Do not flash this build or reuse Sprint radio settings."
+  ]
+}

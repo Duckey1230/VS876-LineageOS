@@ -1,0 +1,66 @@
+name: VS876 experimental kernel compile
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vs876-kernel.yml'
+      - 'scripts/prepare-vs876-kernel.py'
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned kernel sources and ARM toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          fetch_commit() {
+            git init "$3"
+            git -C "$3" remote add origin "https://github.com/$1.git"
+            git -C "$3" fetch --depth=1 origin "$2"
+            git -C "$3" checkout --detach FETCH_HEAD
+          }
+          fetch_commit ShapeShifter499/android_kernel_lge_msm8226 d9741db92e2d20018731033fccb54354e093b72e work/kernel
+          fetch_commit elisam98/android_kernel_lge_x5 cda99fa90e3587c8e94ebb7c2fddf7ed102704e9 work/stock-kernel
+          git clone --depth=1 --branch cm-14.1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git work/gcc
+          git -C work/gcc rev-parse HEAD
+      - name: Prepare Verizon board sources
+        run: python3 scripts/prepare-vs876-kernel.py work/kernel work/stock-kernel
+      - name: Build legacy environment
+        run: docker build --build-arg BUILD_UID="$(id -u)" --build-arg BUILD_GID="$(id -g)" -t vs876-reference-local .
+      - name: Compile Verizon kernel and DTB (no boot image)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p work/home work/kernel-out
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/project/work/home \
+            -v "$PWD:/project" -w /project/work/kernel vs876-reference-local \
+            bash -c 'set -eo pipefail
+              export ARCH=arm CROSS_COMPILE=/project/work/gcc/bin/arm-linux-androideabi-
+              export KBUILD_BUILD_USER=androidbuild KBUILD_BUILD_HOST=vs876-ci
+              make O=/project/work/kernel-out vs876_lineage_defconfig
+              make O=/project/work/kernel-out olddefconfig
+              grep -x CONFIG_MACH_MSM8926_X5_VZW=y /project/work/kernel-out/.config
+              make O=/project/work/kernel-out -j4 zImage scripts
+              /project/work/kernel-out/scripts/dtc/dtc -I dts -O dtb -p 2048 -o /project/work/kernel-out/vs876.dtb arch/arm/boot/dts/msm8226-x5_vzw/msm8226-x5.dts
+            ' 2>&1 | tee work/kernel-build.log
+      - name: Archive compile diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VS876-KERNEL-RESEARCH-NOT-FLASHABLE
+          path: |
+            work/kernel-build.log
+            work/kernel-out/.config
+            work/kernel-out/arch/arm/boot/zImage
+            work/kernel-out/vs876.dtb
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: warn
