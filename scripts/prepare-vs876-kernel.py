@@ -17,11 +17,15 @@ enabled = [
     "MACH_MSM8926_X5_VZW", "LGE_PM_BATTERY_CAPACITY_2440mAh",
     "LGE_PM_VZW_CHARGING_TEMP_SCENARIO", "LGE_PM_VZW_FAST_CHG",
     "HI543", "HI707", "BU52033NVX_CARKIT",
+    # Stock Verizon fast charging calls the USB autorun event implementation.
+    "USB_G_LGE_ANDROID_AUTORUN_VZW",
 ]
 disabled = [
     "MACH_MSM8926_X5_SPR", "LGE_PM_BATTERY_CAPACITY_3000mAh",
     "LGE_PM_CHARGING_EXTERNAL_OVP", "IMX111", "IMX119", "IMX219",
     "LGE_NFC_PN544_C3", "LGE_NFC_MULTICORE_FASTBOOT", "LGE_NFC_PRESTANDBY",
+    # Verizon board has no RF register read helper; stock omits this debug option.
+    "WCNSS_REGISTER_DUMP_ON_BITE", "USB_G_LGE_ANDROID_AUTORUN_LGE",
 ]
 # NFC driver naming differs between trees. Select the actual available Verizon family option.
 nfc_kconfig = (lg / "drivers/nfc/Kconfig").read_text()
