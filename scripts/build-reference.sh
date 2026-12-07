@@ -28,6 +28,20 @@ python3 tools/repo init -u https://github.com/LineageOS/android.git -b cm-14.1 -
 mkdir -p .repo/local_manifests
 cp "$ROOT/manifests/lg_volt.xml" .repo/local_manifests/lg_volt.xml
 python3 tools/repo sync -c -j4 --no-tags --no-clone-bundle --optimized-fetch --fail-fast
+# The ARM WebView repository stores its APK in Git LFS. Hydrate and verify it before compiling.
+webview_dir=external/chromium-webview/prebuilt/arm
+webview_apk="$webview_dir/webview.apk"
+if head -c 43 "$webview_apk" | grep -q '^version https://git-lfs.github.com/spec/v1'; then
+    expected_sha="$(sed -n 's/^oid sha256://p' "$webview_apk")"
+    expected_size="$(sed -n 's/^size //p' "$webview_apk")"
+    echo "Downloading ARM WebView Git LFS object ($expected_size bytes)"
+    git -C "$webview_dir" lfs install --local
+    git -C "$webview_dir" lfs pull --include="webview.apk" --exclude=""
+    printf '%s  %s\n' "$expected_sha" "$webview_apk" | sha256sum -c -
+    test "$(stat -c %s "$webview_apk")" = "$expected_size"
+fi
+unzip -tq "$webview_apk"
+echo "ARM WebView APK integrity check passed."
 df -h .
 python3 tools/repo manifest -r -o "$ROOT/work-reference-manifest.xml"
 # Remove the obsolete Volt resource override only when the base no longer defines it.
