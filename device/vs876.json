@@ -1,0 +1,36 @@
+{
+  "status": "research-only",
+  "model": "VS876",
+  "product": "x5_vzw",
+  "device": "x5",
+  "platform": "msm8226",
+  "architecture": "arm",
+  "stock_firmware": "VS87612A",
+  "block_path": "/dev/block/platform/msm_sdcc.1/by-name",
+  "partitions": {
+    "boot": 16,
+    "recovery": 17,
+    "system": 31,
+    "cache": 32,
+    "userdata": 33,
+    "aboot": 6,
+    "laf": 15,
+    "modem": 1,
+    "modemst1": 11,
+    "modemst2": 12,
+    "persist": 14
+  },
+  "partition_bytes": {
+    "boot": 23068672,
+    "recovery": 23068672,
+    "system": 2147483648,
+    "cache": 943718400
+  },
+  "unresolved": [
+    "Verizon kernel and DTB support",
+    "Verizon proprietary HALs",
+    "radio and carrier properties",
+    "bootloader authentication"
+  ],
+  "flash_allowed": false
+}
