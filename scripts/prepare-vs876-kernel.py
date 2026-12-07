@@ -50,6 +50,25 @@ for name in ("board-8926-x5-vzw.c", "board-8926-x5-vzw-gpiomux.c"):
         raise SystemExit(f"Missing required Verizon board source: {src}")
     shutil.copy2(src, dst)
     print(f"Restored {dst.relative_to(lg)}")
+# The Lineage WCNSS driver declares IRIS register helpers only with the
+# optional register-dump feature, but reset paths call them unconditionally.
+# Verizon lacks wcnss_rf_read_reg; keep the feature disabled and guard both
+# call sites. Preserve ordinary debug logging, barriers and reset writes.
+wireless = lg / "drivers/net/wireless/wcnss/wcnss_wlan.c"
+wireless_source = wireless.read_text()
+start = wireless_source.index("void wcnss_reset_intr(void)")
+end = wireless_source.index("EXPORT_SYMBOL(wcnss_reset_fiq);", start)
+reset_paths = wireless_source[start:end]
+reset_paths, count = re.subn(
+    r"(?m)^(\t+)if \(wcnss_get_mux_control\(\)\)\n\1\twcnss_log_iris_regs\(\);$",
+    lambda m: "#ifdef CONFIG_WCNSS_REGISTER_DUMP_ON_BITE\n"
+    + m.group(0) + "\n#endif",
+    reset_paths,
+)
+if count != 2:
+    raise SystemExit(f"Unexpected WCNSS reset call sites: {count}; expected 2")
+wireless.write_text(wireless_source[:start] + reset_paths + wireless_source[end:])
+print("Guarded both optional WCNSS IRIS debug calls; reset behavior preserved.")
 # Copy Verizon-specific DTS. Do not overwrite shared Lineage common DTS or drivers.
 relative = Path("arch/arm/boot/dts/msm8226-x5_vzw")
 shutil.copytree(stock / relative, lg / relative, dirs_exist_ok=True)
