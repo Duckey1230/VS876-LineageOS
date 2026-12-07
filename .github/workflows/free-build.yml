@@ -1,0 +1,57 @@
+name: Free runner LineageOS 14.1 build trial
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/free-build.yml'
+permissions:
+  contents: read
+concurrency:
+  group: free-reference-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover unused runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h .
+          # These preinstalled SDKs are not needed by the isolated Android 7 build.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift
+          df -h .
+          free -h
+      - name: Confirm sources
+        run: python3 scripts/audit.py
+      - name: Prepare Ubuntu 20.04 build container
+        run: docker build -t vs876-reference-local .
+      - name: Attempt LineageOS 14.1 reference compilation
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p work/home
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/project/work/home -e BUILD_JOBS=4 -e MIN_FREE_GIB=90 \
+            -v "$PWD:/project" -w /project vs876-reference-local \
+            bash scripts/build-reference.sh 2>&1 | tee work/build.log
+      - name: Report storage after attempt
+        if: always()
+        run: df -h .
+      - name: Archive diagnostics and reference ROM if produced
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOLT-REFERENCE-TRIAL-NOT-FOR-VS876
+          path: |
+            work/build.log
+            work-reference-manifest.xml
+            work/android/out/target/product/x5/lineage-*.zip
+            work/android/out/target/product/x5/boot.img
+          retention-days: 3
+          if-no-files-found: warn
