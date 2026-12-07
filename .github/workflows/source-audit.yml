@@ -1,6 +1,14 @@
 name: LineageOS 14.1 source audit
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/source-audit.yml'
+      - 'manifests/**'
+      - 'device/vs876.json'
+      - 'scripts/audit.py'
+      - 'scripts/build-reference.sh'
 permissions:
   contents: read
 jobs:
