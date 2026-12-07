@@ -34,7 +34,19 @@ else:
 for key in enabled + disabled:
     source = re.sub(r"(?m)^(?:CONFIG_" + re.escape(key) + r"=.*|# CONFIG_" + re.escape(key) + r" is not set)\n?", "", source)
     source += ("CONFIG_" + key + "=y\n") if key in enabled else ("# CONFIG_" + key + " is not set\n")
-# Copy Verizon-specific DTS only. Do not overwrite shared Lineage common DTS or drivers.
+# The Lineage Makefile references both Verizon board objects, but their source
+# was removed from the Volt-focused tree. Restore the original Verizon files.
+# Stock and Lineage Sprint board-init implementations differ only in the
+# diagnostic feature guard; keep the original Verizon diagnostic guard.
+board_dir = Path("arch/arm/mach-msm/lge")
+for name in ("board-8926-x5-vzw.c", "board-8926-x5-vzw-gpiomux.c"):
+    src = stock / board_dir / name
+    dst = lg / board_dir / name
+    if not src.is_file():
+        raise SystemExit(f"Missing required Verizon board source: {src}")
+    shutil.copy2(src, dst)
+    print(f"Restored {dst.relative_to(lg)}")
+# Copy Verizon-specific DTS. Do not overwrite shared Lineage common DTS or drivers.
 relative = Path("arch/arm/boot/dts/msm8226-x5_vzw")
 shutil.copytree(stock / relative, lg / relative, dirs_exist_ok=True)
 # Make the default DTB refer to the new directory through an unambiguous top-level DTS.
