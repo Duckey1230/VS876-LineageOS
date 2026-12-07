@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Experimental LG Volt baseline only. Never flash this output on VS876.
 set -eo pipefail
+# Docker numeric UID does not automatically populate login environment variables.
+export USER="$(id -un)"
+export LOGNAME="$USER"
+printf 'Build identity: %s (UID %s)\n' "$USER" "$(id -u)"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${ANDROID_WORKSPACE:-$ROOT/work/android}"
 mkdir -p "$WORK"
@@ -61,7 +65,13 @@ fi
 export JACK_SERVER_VM_ARGUMENTS="$ANDROID_JACK_VM_ARGS"
 "$jack_admin" start-server || { jack_diagnostics; exit 1; }
 "$jack_admin" list server || { jack_diagnostics; exit 1; }
-"$jack_admin" update jack prebuilts/sdk/tools/jacks/jack-4.7.BETA.jar 4.7.BETA || { jack_diagnostics; exit 1; }
+for version in 2.28.RELEASE 3.36.CANDIDATE 4.7.BETA; do
+    "$jack_admin" update jack "prebuilts/sdk/tools/jacks/jack-$version.jar" "$version" || { jack_diagnostics; exit 1; }
+done
+# Test the same Jack client and compiler version used by the SDK import task.
+if [ -x prebuilts/sdk/tools/jack ]; then
+    JACK_VERSION=3.36.CANDIDATE prebuilts/sdk/tools/jack --version || { jack_diagnostics; exit 1; }
+fi
 echo "Jack preflight passed."
 make -j"${BUILD_JOBS:-4}" bacon
 echo "LG Volt reference build only. DO NOT FLASH ON VS876."
