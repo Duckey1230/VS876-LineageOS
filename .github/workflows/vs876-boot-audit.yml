@@ -1,0 +1,113 @@
+name: VS876 boot metadata audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vs876-boot-audit.yml']
+  workflow_dispatch:
+    inputs:
+      kernel_run_id:
+        description: Successful VS876 kernel workflow run ID
+        required: true
+        default: '47934190374'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VS876-KERNEL-RESEARCH-NOT-FLASHABLE
+          run-id: ${{ inputs.kernel_run_id || '47934190374' }}
+          github-token: ${{ github.token }}
+          path: kernel-artifact
+      - name: Install device tree tools
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler
+      - name: Compare compiled kernel and DTB against stock metadata
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 - <<'PY'
+          import hashlib, itertools, json, struct, subprocess
+          from pathlib import Path
+
+          stock = json.loads(Path("device/vs876-kernel-profile.json").read_text())["stock_boot"]
+          device = json.loads(Path("device/vs876.json").read_text())
+          def one(name):
+              paths = list(Path("kernel-artifact").rglob(name))
+              if len(paths) != 1:
+                  raise ValueError(f"Expected one {name}, found {paths}")
+              return paths[0]
+          kernel, dtb, config = map(one, ("zImage", "vs876.dtb", ".config"))
+          def prop(name, typ):
+              p = subprocess.run(["fdtget", "-t", typ, str(dtb), "/", name],
+                                 text=True, capture_output=True)
+              return p.stdout.strip() if p.returncode == 0 else None
+          def cells(name):
+              value = prop(name, "x")
+              return [int(x, 16) for x in value.split()] if value else []
+          def pairs(values):
+              return [tuple(values[i:i+2]) for i in range(0, len(values), 2)] if len(values) % 2 == 0 else []
+          model = prop("model", "s")
+          compatible = (prop("compatible", "s") or "").split()
+          board = cells("qcom,board-id")
+          msm = cells("qcom,msm-id")
+          # QCDT v2 stock entries are (platform, variant, subtype, soc revision).
+          # A missing MSM ID property is an unresolved packaging issue, not permission to invent IDs.
+          expected = {tuple(x) for x in stock["board_ids"]}
+          observed = {(soc, variant, subtype, revision)
+                      for (soc, revision), (variant, subtype)
+                      in itertools.product(pairs(msm), pairs(board))}
+          k = kernel.read_bytes()
+          d = dtb.read_bytes()
+          conf = set(config.read_text().splitlines())
+          checks = {
+              "arm_zimage_magic": len(k) >= 48 and struct.unpack_from("<I", k, 36)[0] == 0x016f2818,
+              "fdt_magic_and_size": len(d) >= 40 and struct.unpack_from(">I", d)[0] == 0xd00dfeed and 40 <= struct.unpack_from(">I", d, 4)[0] <= len(d),
+              "verizon_config": "CONFIG_MACH_MSM8926_X5_VZW=y" in conf and "CONFIG_MACH_MSM8926_X5_SPR=y" not in conf,
+              "model": model == stock["dt_model"],
+              "compatible": compatible == stock["compatible"],
+              "board_pairs": set(pairs(board)) == {(x[1], x[2]) for x in expected},
+              "qcdt_v2_id_coverage": observed == expected,
+              "kernel_and_dtb_below_boot_partition_size": len(k) + len(d) < device["partition_bytes"]["boot"]
+          }
+          result = {
+              "status": "metadata audit only; not flashable",
+              "checks": checks,
+              "model": model,
+              "compatible": compatible,
+              "board_id_cells": board,
+              "msm_id_cells": msm,
+              "candidate_qcdt_ids": sorted(observed),
+              "stock_qcdt_ids": sorted(expected),
+              "missing_qcdt_ids": sorted(expected - observed),
+              "extra_qcdt_ids": sorted(observed - expected),
+              "stock_boot_parameters": stock,
+              "kernel_bytes": len(k),
+              "dtb_bytes": len(d),
+              "kernel_sha256": hashlib.sha256(k).hexdigest(),
+              "dtb_sha256": hashlib.sha256(d).hexdigest(),
+              "unverified": ["QCDT packing", "ramdisk", "full boot image size", "bootloader authentication", "hardware boot", "vendor HALs"]
+          }
+          output = json.dumps(result, indent=2)
+          Path("report/boot-metadata.json").write_text(output + "\n")
+          print(output)
+          subprocess.run(["dtc", "-I", "dtb", "-O", "dts", "-o", "report/compiled-vs876.dts", str(dtb)], check=True)
+          if not all(checks.values()):
+              raise SystemExit("Metadata mismatch: review report before constructing a boot image")
+          PY
+      - name: Preserve audit and kernel for follow-up
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VS876-BOOT-METADATA-NOT-FLASHABLE
+          path: |
+            report/
+            kernel-artifact/
+          retention-days: 30
+          if-no-files-found: warn
