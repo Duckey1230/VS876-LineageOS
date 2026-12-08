@@ -1,8 +1,9 @@
 name: VS876 boot metadata audit
 on:
-  push:
+  workflow_run:
+    workflows: ["VS876 experimental kernel compile"]
+    types: [completed]
     branches: [main]
-    paths: ['.github/workflows/vs876-boot-audit.yml']
   workflow_dispatch:
     inputs:
       kernel_run_id:
@@ -14,16 +15,18 @@ permissions:
   actions: read
 jobs:
   audit:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/download-artifact@v4
         with:
           name: VS876-KERNEL-RESEARCH-NOT-FLASHABLE
-          run-id: ${{ inputs.kernel_run_id || '47934190374' }}
+          run-id: ${{ github.event.workflow_run.id || inputs.kernel_run_id }}
           github-token: ${{ github.token }}
           path: kernel-artifact
       - name: Install device tree tools
@@ -109,5 +112,6 @@ jobs:
           path: |
             report/
             kernel-artifact/
+          include-hidden-files: true
           retention-days: 30
           if-no-files-found: warn

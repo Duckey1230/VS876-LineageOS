@@ -72,6 +72,27 @@ print("Guarded both optional WCNSS IRIS debug calls; reset behavior preserved.")
 # Copy Verizon-specific DTS. Do not overwrite shared Lineage common DTS or drivers.
 relative = Path("arch/arm/boot/dts/msm8226-x5_vzw")
 shutil.copytree(stock / relative, lg / relative, dirs_exist_ok=True)
+# The older Verizon source uses the generic MSM8926 include. The pinned
+# Lineage v1 include adds exactly the four SoC/revision pairs recorded in
+# the stock VS876 QCDT v2 table, while keeping the shared LG reserve DTS.
+# Only change the copied top-level Verizon DTS, not shared hardware files.
+verizon_dts = lg / relative / "msm8226-x5.dts"
+original = verizon_dts.read_text()
+old_include = '../msm8226-lge-common/msm8926-lge.dtsi'
+new_include = '../msm8226-lge-common/msm8926-v1-lge.dtsi'
+if original.count(old_include) != 1:
+    raise SystemExit("Unexpected Verizon common DTS include")
+v1 = lg / "arch/arm/boot/dts/msm8926-v1.dtsi"
+v1_match = re.search(r"qcom,msm-id\s*=\s*([^;]+);", v1.read_text())
+if not v1_match:
+    raise SystemExit("Missing MSM8926 v1 SoC IDs")
+pairs = {tuple(int(x, 0) for x in group.split())
+         for group in re.findall(r"<([^>]+)>", v1_match.group(1))}
+if pairs != {(200, 0), (224, 0), (200, 0x10001), (224, 0x10001)}:
+    raise SystemExit(f"Unexpected MSM8926 v1 SoC IDs: {pairs}")
+verizon_dts.write_text(original.replace(old_include, new_include))
+print("Selected MSM8926 v1 LG DTS; all four stock QCDT SoC/revision pairs match.")
+
 # Make the default DTB refer to the new directory through an unambiguous top-level DTS.
 dts = lg / "arch/arm/boot/dts/msm8226-x5-vs876.dts"
 dts.write_text('/include/ "msm8226-x5_vzw/msm8226-x5.dts"\n')
