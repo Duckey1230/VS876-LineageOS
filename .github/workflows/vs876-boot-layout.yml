@@ -1,0 +1,60 @@
+name: VS876 boot image layout experiment
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vs876-boot-layout.yml'
+      - 'scripts/package-vs876-layout.py'
+  workflow_dispatch:
+    inputs:
+      audit_run_id:
+        description: Successful VS876 boot metadata audit
+        required: true
+        default: '48026534799'
+      reference_run_id:
+        description: Volt reference build with boot.img
+        required: true
+        default: '47780565098'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VS876-BOOT-METADATA-NOT-FLASHABLE
+          run-id: ${{ inputs.audit_run_id || '48026534799' }}
+          github-token: ${{ github.token }}
+          path: audited
+      - uses: actions/download-artifact@v4
+        with:
+          name: VOLT-REFERENCE-TRIAL-NOT-FOR-VS876
+          run-id: ${{ inputs.reference_run_id || '47780565098' }}
+          github-token: ${{ github.token }}
+          path: reference
+      - name: Build pinned legacy packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler
+          mkdir -p tools
+          curl -fsSL https://raw.githubusercontent.com/LineageOS/android_device_qcom_common/d1dacc6c79481f2f1e720a2cb14401a3593c4e26/dtbtool/dtbtool.c -o tools/dtbtool.c
+          curl -fsSL https://raw.githubusercontent.com/LineageOS/android_system_core/ae76011a903092b2dee058fee21f3237f244526c/mkbootimg/mkbootimg -o tools/mkbootimg
+          gcc -O2 -o tools/dtbToolCM tools/dtbtool.c
+      - name: Package and verify layout without a bootable ramdisk
+        run: |
+          python3 scripts/package-vs876-layout.py --audit audited --tools tools --output output --reference reference
+      - name: Archive nonbootable layout and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VS876-LAYOUT-ONLY-NOT-FLASHABLE
+          path: output/
+          retention-days: 30
+          if-no-files-found: warn
