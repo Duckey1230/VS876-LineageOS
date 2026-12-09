@@ -16,11 +16,11 @@ x5 = root / "device/lge/x5"
 common = root / "device/lge/msm8226-common"
 pins = {x5: "ce4502f9a442756ee7defdbcd14acf7ed1a66c04",
         common: "ef16ceb459ccacc021e561c49a4abe1343965526"}
-# The git tree endpoint supplies tree IDs; verify the source trees, not commit IDs.
+# These pins are verified upstream commit SHAs. Compare HEAD commits, not tree objects.
 for directory, expected in pins.items():
-    actual = subprocess.check_output(["git", "-C", str(directory), "rev-parse", "HEAD^{tree}"], text=True).strip()
+    actual = subprocess.check_output(["git", "-C", str(directory), "rev-parse", "HEAD"], text=True).strip()
     if actual != expected:
-        raise SystemExit(f"Unexpected source tree {directory}: {actual}; expected {expected}")
+        raise SystemExit(f"Unexpected source commit {directory}: {actual}; expected {expected}")
 
 changes = []
 def edit(path, transform):
