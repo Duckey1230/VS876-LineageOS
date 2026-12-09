@@ -1,0 +1,74 @@
+name: VS876 integrated Android boot candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vs876-integrated-boot.yml'
+      - 'scripts/integrate-vs876-boot.py'
+  workflow_dispatch:
+    inputs:
+      audit_run_id:
+        description: Successful VS876 boot metadata audit
+        required: true
+        default: '48026534799'
+      ramdisk_run_id:
+        description: Successful adapted VS876 ramdisk build
+        required: true
+        default: '48252146594'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify input workflows succeeded on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_RUN: ${{ inputs.audit_run_id || '48026534799' }}
+          RAMDISK_RUN: ${{ inputs.ramdisk_run_id || '48252146594' }}
+        run: |
+          set -euo pipefail
+          for pair in "$AUDIT_RUN:445238918" "$RAMDISK_RUN:446203153"; do
+            run_id="${pair%:*}"
+            workflow_id="${pair#*:}"
+            [[ "$run_id" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg repo "$GITHUB_REPOSITORY" --argjson workflow "$workflow_id" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and .workflow_id == $workflow'
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: VS876-BOOT-METADATA-NOT-FLASHABLE
+          run-id: ${{ inputs.audit_run_id || '48026534799' }}
+          github-token: ${{ github.token }}
+          path: audited
+      - uses: actions/download-artifact@v4
+        with:
+          name: VS876-RAMDISK-RESEARCH-NOT-FLASHABLE
+          run-id: ${{ inputs.ramdisk_run_id || '48252146594' }}
+          github-token: ${{ github.token }}
+          path: ramdisk
+      - name: Build pinned legacy packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler
+          mkdir -p tools
+          curl -fsSL https://raw.githubusercontent.com/LineageOS/android_device_qcom_common/d1dacc6c79481f2f1e720a2cb14401a3593c4e26/dtbtool/dtbtool.c -o tools/dtbtool.c
+          curl -fsSL https://raw.githubusercontent.com/LineageOS/android_system_core/ae76011a903092b2dee058fee21f3237f244526c/mkbootimg/mkbootimg -o tools/mkbootimg
+          gcc -O2 -o tools/dtbToolCM tools/dtbtool.c
+      - name: Integrate and roundtrip-verify Android boot image
+        run: python3 scripts/integrate-vs876-boot.py --audit audited --ramdisk ramdisk --tools tools --output output
+      - name: Archive verified research image and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: VS876-INTEGRATED-RESEARCH-NOT-FLASHABLE
+          path: |
+            output/VS876-INTEGRATED-RESEARCH-NOT-FLASHABLE.boot.img
+            output/integration-report.json
+            output/dt.img
+          retention-days: 30
+          if-no-files-found: error
