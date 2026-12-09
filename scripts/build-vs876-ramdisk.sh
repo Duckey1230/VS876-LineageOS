@@ -66,7 +66,9 @@ source build/envsetup.sh
 export USE_CCACHE=0
 lunch lineage_x5-userdebug
 # Build only the startup environment, not the full ROM or boot image.
-make -j"${BUILD_JOBS:-4}" out/target/product/x5/ramdisk.img
+# Android 7 core/main.mk declares ramdisk as a phony target depending on the
+# actual absolute INSTALLED_RAMDISK_TARGET. Let the build system resolve it.
+make -j"${BUILD_JOBS:-4}" ramdisk
 test -s out/target/product/x5/ramdisk.img
 python3 - "$ROOT" "$WORK" <<'PY'
 import importlib.util, json, sys
